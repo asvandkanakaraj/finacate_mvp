@@ -8,11 +8,11 @@ import {
   RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
-import { useFinacate } from '../../context/FinacateContext';
-import { DEMO_INSTITUTION } from '../../data/curriculum';
-import { Badge, Button, Card, FinacateLogo, Modal } from '../ui/DesignSystem';
+import { useFinacate } from '../context/FinacateContext';
+import { DEMO_INSTITUTION } from '../data/curriculum';
+import { Badge, Button, Card, FinacateLogo, Modal } from '../components/ui/DesignSystem';
 
-export const LoginScreen: React.FC = () => {
+export const LoginPage: React.FC = () => {
   const { loginAs, resetDemoData } = useFinacate();
   const [selectedTab, setSelectedTab] = useState<'student' | 'educator'>('student');
   const [email, setEmail] = useState('alex.mathew@demo.finacate.edu');
@@ -52,6 +52,7 @@ export const LoginScreen: React.FC = () => {
             Institutional B2B Edition
           </Badge>
           <button
+            type="button"
             onClick={handleReset}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#667085] hover:text-[#111827] px-2.5 py-1.5 rounded-lg hover:bg-white border border-transparent hover:border-[#D9E2E1] transition cursor-pointer"
             title="Restore initial demonstration state"
@@ -78,8 +79,8 @@ export const LoginScreen: React.FC = () => {
 
           <p className="text-base sm:text-lg text-[#364152] leading-relaxed max-w-2xl">
             Finacate connects structured financial learning, comprehension assessments,
-            and virtual market simulations into one guided campus system for college
-            students and young adults.
+            and guided real-world decision practice into one progressive campus system
+            for college students and young adults.
           </p>
 
           {/* Core Progression Strip */}
@@ -94,8 +95,8 @@ export const LoginScreen: React.FC = () => {
                 desc: 'Mastery earned through comprehension, not passive completion.',
               },
               {
-                step: '03 · Practise Safely',
-                desc: 'Explore stocks, mutual funds & SIPs with ₹1,00,000 virtual capital.',
+                step: '03 · Practise Decisions',
+                desc: 'Evaluate realistic student budgeting, emergency & credit trade-offs safely.',
               },
             ].map((item) => (
               <div
@@ -261,9 +262,9 @@ export const LoginScreen: React.FC = () => {
       <footer className="w-full max-w-6xl mx-auto px-4 sm:px-8 py-5 border-t border-[#E6ECEB] flex flex-wrap items-center justify-between gap-3 text-xs text-[#667085]">
         <span className="flex items-center gap-1.5">
           <ShieldCheck className="w-4 h-4 text-[#078A84]" />
-          Finacate MVP Prototype · Financial education & virtual simulation only — not investment advice or brokerage.
+          Finacate MVP Prototype · Financial literacy &amp; guided decision education — not investment advice.
         </span>
-        <span>All balances, market figures & profiles are illustrative.</span>
+        <span>All scenarios, calculators &amp; profiles are illustrative.</span>
       </footer>
 
       <Modal

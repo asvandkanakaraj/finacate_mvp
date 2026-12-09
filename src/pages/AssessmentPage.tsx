@@ -3,33 +3,36 @@ import {
   ArrowRight,
   Award,
   CheckCircle2,
+  Home,
   RotateCcw,
   Sparkles,
   Unlock,
   X,
   XCircle,
 } from 'lucide-react';
-import { useFinacate } from '../../context/FinacateContext';
-import { TOPIC_MAP } from '../../data/curriculum';
-import type { MasteryState } from '../../types/finacate';
+import { useFinacate } from '../context/FinacateContext';
+import { TOPIC_MAP } from '../data/curriculum';
+import type { MasteryState } from '../types/finacate';
 import {
   Badge,
   Button,
   Card,
   MasteryBadge,
   ProgressBar,
-} from '../ui/DesignSystem';
+} from '../components/ui/DesignSystem';
 
-interface AssessmentPlayerProps {
+interface AssessmentPageProps {
   topicId: string;
   onExitToRoadmap: () => void;
   onOpenLessonReview: (topicId: string) => void;
+  onReturnHome?: () => void;
 }
 
-export const AssessmentPlayer: React.FC<AssessmentPlayerProps> = ({
+export const AssessmentPage: React.FC<AssessmentPageProps> = ({
   topicId,
   onExitToRoadmap,
   onOpenLessonReview,
+  onReturnHome,
 }) => {
   const { submitAssessment } = useFinacate();
   const topic = TOPIC_MAP[topicId];
@@ -164,7 +167,7 @@ export const AssessmentPlayer: React.FC<AssessmentPlayerProps> = ({
           {/* Question-by-Question Breakdown */}
           <div className="space-y-3">
             <h3 className="text-sm font-bold text-[#111827]">
-              Question Review & Explanations
+              Question Review &amp; Explanations
             </h3>
             {questions.map((q, idx) => {
               const rec = answersRecord[idx];
@@ -198,7 +201,7 @@ export const AssessmentPlayer: React.FC<AssessmentPlayerProps> = ({
 
           {/* Footer Actions */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#E6ECEB]">
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <Button
                 variant="outline"
                 onClick={handleRetry}
@@ -216,13 +219,24 @@ export const AssessmentPlayer: React.FC<AssessmentPlayerProps> = ({
               )}
             </div>
 
-            <Button
-              variant="primary"
-              onClick={onExitToRoadmap}
-              rightIcon={<ArrowRight className="w-4 h-4" />}
-            >
-              Continue to Roadmap
-            </Button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {onReturnHome && (
+                <Button
+                  variant="outline"
+                  onClick={onReturnHome}
+                  leftIcon={<Home className="w-4 h-4" />}
+                >
+                  Return to Home
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                onClick={onExitToRoadmap}
+                rightIcon={<ArrowRight className="w-4 h-4" />}
+              >
+                Continue to Roadmap
+              </Button>
+            </div>
           </div>
         </Card>
       </div>

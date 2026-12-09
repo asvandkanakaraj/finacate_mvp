@@ -2,38 +2,41 @@ import React, { useState } from 'react';
 import {
   Building2,
   Compass,
-  FlaskConical,
   Home,
-  LineChart,
   LogOut,
+  Scale,
   User,
 } from 'lucide-react';
 import { FinacateProvider, useFinacate } from './context/FinacateContext';
-import { DEMO_INSTITUTION } from './data/curriculum';
+import { DEMO_INSTITUTION, LEARNING_PATHS } from './data/curriculum';
 import type { StudentNavTab } from './types/finacate';
-import { LoginScreen } from './components/auth/LoginScreen';
-import { EducatorExperience } from './components/educator/EducatorExperience';
-import { AssessmentPlayer } from './components/student/AssessmentPlayer';
-import { LearnRoadmap } from './components/student/LearnRoadmap';
-import { LessonPlayer } from './components/student/LessonPlayer';
-import { MarketsSection } from './components/student/MarketsSection';
-import { ProfileSection } from './components/student/ProfileSection';
-import { SimulationSection } from './components/student/SimulationSection';
-import { StudentHome } from './components/student/StudentHome';
-import { FinacateLogo, formatINR } from './components/ui/DesignSystem';
+import { FinacateLogo } from './components/ui/DesignSystem';
+import { AssessmentPage } from './pages/AssessmentPage';
+import { DecisionPracticePage } from './pages/DecisionPracticePage';
+import { EducatorPage } from './pages/EducatorPage';
+import { LearnRoadmapPage } from './pages/LearnRoadmapPage';
+import { LessonPage } from './pages/LessonPage';
+import { LoginPage } from './pages/LoginPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { StudentHomePage } from './pages/StudentHomePage';
 
 const StudentAppShell: React.FC = () => {
-  const { state, loginAs, logout } = useFinacate();
+  const { state, isTopicUnlocked, studentLevelInfo, loginAs, logout } = useFinacate();
 
   const [activeTab, setActiveTab] = useState<StudentNavTab>('home');
-  const [marketsSubTab, setMarketsSubTab] = useState<string>('overview');
-  const [simSubTab, setSimSubTab] = useState<string>('overview');
 
   // Active lesson or assessment sub-screen inside Learn
   const [activeLessonTopicId, setActiveLessonTopicId] = useState<string | null>(null);
   const [activeQuizTopicId, setActiveQuizTopicId] = useState<string | null>(null);
 
   const openLesson = (topicId: string) => {
+    if (!isTopicUnlocked(topicId)) {
+      setActiveLessonTopicId(null);
+      setActiveQuizTopicId(null);
+      setActiveTab('learn');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     setActiveQuizTopicId(null);
     setActiveLessonTopicId(topicId);
     setActiveTab('learn');
@@ -41,24 +44,26 @@ const StudentAppShell: React.FC = () => {
   };
 
   const openQuiz = (topicId: string) => {
+    if (!isTopicUnlocked(topicId)) {
+      setActiveLessonTopicId(null);
+      setActiveQuizTopicId(null);
+      setActiveTab('learn');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (!state.topicProgress[topicId]?.lessonCompleted) {
+      openLesson(topicId);
+      return;
+    }
     setActiveLessonTopicId(null);
     setActiveQuizTopicId(topicId);
     setActiveTab('learn');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const navigateStudentTab = (
-    tab: StudentNavTab,
-    subSection?: string
-  ) => {
+  const navigateStudentTab = (tab: StudentNavTab) => {
     setActiveLessonTopicId(null);
     setActiveQuizTopicId(null);
-    if (tab === 'markets' && subSection) {
-      setMarketsSubTab(subSection);
-    }
-    if (tab === 'simulation' && subSection) {
-      setSimSubTab(subSection);
-    }
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -70,12 +75,7 @@ const StudentAppShell: React.FC = () => {
   }[] = [
     { id: 'home', label: 'Home', icon: <Home className="w-4 h-4" /> },
     { id: 'learn', label: 'Learn', icon: <Compass className="w-4 h-4" /> },
-    { id: 'markets', label: 'Markets', icon: <LineChart className="w-4 h-4" /> },
-    {
-      id: 'simulation',
-      label: 'Simulation',
-      icon: <FlaskConical className="w-4 h-4" />,
-    },
+    { id: 'practice', label: 'Practice', icon: <Scale className="w-4 h-4" /> },
     { id: 'profile', label: 'Profile', icon: <User className="w-4 h-4" /> },
   ];
 
@@ -97,7 +97,7 @@ const StudentAppShell: React.FC = () => {
             </p>
           </div>
 
-          {/* 5 Primary Student Destinations */}
+          {/* 4 Primary Student Destinations */}
           <nav className="space-y-1">
             {navDestinations.map((dest) => {
               const isActive = activeTab === dest.id;
@@ -121,22 +121,42 @@ const StudentAppShell: React.FC = () => {
             })}
           </nav>
 
-          {/* Compact Virtual Balance Status Pill */}
-          <div
-            onClick={() => navigateStudentTab('simulation', 'overview')}
-            className="p-3.5 rounded-2xl bg-[#F7FAF9] border border-[#E6ECEB] hover:border-[#078A84]/50 transition cursor-pointer space-y-1"
-          >
-            <div className="flex items-center justify-between text-[11px] text-[#667085]">
-              <span>Virtual Practice Cash</span>
-              <span className="font-bold text-[#078A84]">Demo ₹</span>
-            </div>
-            <p className="text-base font-extrabold text-[#111827] tabular-nums">
-              {formatINR(state.virtualCash, 0)}
-            </p>
-            <p className="text-[11px] text-[#667085]">
-              {state.xp} XP · {state.streakDays}-day streak
-            </p>
-          </div>
+          {/* Compact Capability & Progression Status Card */}
+          {(() => {
+            const activePath =
+              LEARNING_PATHS.find((lp) => lp.id === state.assignedPathId) ??
+              LEARNING_PATHS[0];
+            const doneInPath = activePath.requiredTopicIds.filter((tid) => {
+              const p = state.topicProgress[tid];
+              return (
+                p &&
+                (p.lessonCompleted ||
+                  p.mastery === 'proficient' ||
+                  p.mastery === 'mastered')
+              );
+            }).length;
+
+            return (
+              <div
+                onClick={() => navigateStudentTab('learn')}
+                className="p-3.5 rounded-2xl bg-[#F7FAF9] border border-[#E6ECEB] hover:border-[#078A84]/50 transition cursor-pointer space-y-1.5"
+              >
+                <div className="flex items-center justify-between text-[11px] text-[#667085]">
+                  <span>Capability Level</span>
+                  <span className="font-bold text-[#078A84]">
+                    Lv. {studentLevelInfo.level}
+                  </span>
+                </div>
+                <p className="text-xs font-extrabold text-[#111827] leading-snug">
+                  {studentLevelInfo.title}
+                </p>
+                <p className="text-[11px] text-[#667085] tabular-nums">
+                  {doneInPath}/{activePath.requiredTopicIds.length} path topics ·{' '}
+                  {state.xp} XP · {state.streakDays}d streak
+                </p>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Bottom Switcher for Founder Pitch */}
@@ -184,29 +204,30 @@ const StudentAppShell: React.FC = () => {
       {/* Main Content Container */}
       <main className="flex-1 lg:ml-64 px-4 sm:px-8 py-6 pb-24 lg:pb-10 max-w-6xl w-full mx-auto">
         {activeTab === 'home' && (
-          <StudentHome
+          <StudentHomePage
             onOpenTopicLesson={openLesson}
             onOpenTopicQuiz={openQuiz}
-            onNavigateTab={(tab, sub) => navigateStudentTab(tab, sub)}
+            onNavigateTab={navigateStudentTab}
           />
         )}
 
         {activeTab === 'learn' && (
           <>
             {activeLessonTopicId ? (
-              <LessonPlayer
+              <LessonPage
                 topicId={activeLessonTopicId}
                 onExit={() => setActiveLessonTopicId(null)}
                 onProceedToQuiz={(tid) => openQuiz(tid)}
               />
             ) : activeQuizTopicId ? (
-              <AssessmentPlayer
+              <AssessmentPage
                 topicId={activeQuizTopicId}
                 onExitToRoadmap={() => setActiveQuizTopicId(null)}
                 onOpenLessonReview={(tid) => openLesson(tid)}
+                onReturnHome={() => navigateStudentTab('home')}
               />
             ) : (
-              <LearnRoadmap
+              <LearnRoadmapPage
                 onOpenLesson={openLesson}
                 onOpenQuiz={openQuiz}
               />
@@ -214,30 +235,19 @@ const StudentAppShell: React.FC = () => {
           </>
         )}
 
-        {activeTab === 'markets' && (
-          <MarketsSection
-            key={marketsSubTab}
-            initialSubTab={marketsSubTab}
-            onJumpToSimulation={(sub) =>
-              navigateStudentTab('simulation', sub ?? 'overview')
-            }
-          />
-        )}
-
-        {activeTab === 'simulation' && (
-          <SimulationSection
-            key={simSubTab}
-            initialSubTab={simSubTab}
-            onOpenMarketsSip={() => navigateStudentTab('markets', 'sip')}
+        {activeTab === 'practice' && (
+          <DecisionPracticePage
             onOpenTopicLesson={openLesson}
+            onOpenTopicQuiz={openQuiz}
+            onOpenLearnRoadmap={() => navigateStudentTab('learn')}
           />
         )}
 
-        {activeTab === 'profile' && <ProfileSection />}
+        {activeTab === 'profile' && <ProfilePage />}
       </main>
 
-      {/* Mobile Compact Bottom Navigation (5 Primary Destinations) */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#D9E2E1] grid grid-cols-5 px-1.5 py-1.5">
+      {/* Mobile Compact Bottom Navigation (4 Primary Destinations) */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#D9E2E1] grid grid-cols-4 px-1.5 py-1.5">
         {navDestinations.map((dest) => {
           const isActive = activeTab === dest.id;
           return (
@@ -266,9 +276,9 @@ const RootRouter: React.FC = () => {
     return <StudentAppShell />;
   }
   if (state.role === 'educator') {
-    return <EducatorExperience />;
+    return <EducatorPage />;
   }
-  return <LoginScreen />;
+  return <LoginPage />;
 };
 
 export function App() {

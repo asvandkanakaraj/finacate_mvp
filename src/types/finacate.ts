@@ -1,10 +1,20 @@
 export type UserRole = 'student' | 'educator' | null;
 
-export type StudentNavTab = 'home' | 'learn' | 'markets' | 'simulation' | 'profile';
-export type EducatorNavTab = 'overview' | 'students' | 'paths' | 'reports';
+export type StudentNavTab = 'home' | 'learn' | 'practice' | 'profile';
 
-export type MasteryState = 'not_started' | 'introduced' | 'learning' | 'proficient' | 'mastered';
-export type TopicStatus = 'locked' | 'available' | 'in_progress' | 'completed' | 'mastered';
+export type MasteryState =
+  | 'not_started'
+  | 'introduced'
+  | 'learning'
+  | 'proficient'
+  | 'mastered';
+
+export type TopicStatus =
+  | 'locked'
+  | 'available'
+  | 'in_progress'
+  | 'completed'
+  | 'mastered';
 
 export interface Institution {
   id: string;
@@ -40,7 +50,13 @@ export interface Academy {
 }
 
 export interface InteractivePracticeConfig {
-  type: 'budget_allocator' | 'emergency_calc' | 'interest_compare' | 'risk_return_matcher' | 'sip_mini' | 'expense_classifier';
+  type:
+    | 'budget_allocator'
+    | 'emergency_calc'
+    | 'interest_compare'
+    | 'risk_return_matcher'
+    | 'sip_mini'
+    | 'expense_classifier';
   prompt: string;
   helperNote: string;
 }
@@ -83,7 +99,12 @@ export interface LessonStep {
   inlineCheck?: InlineCheckConfig;
 }
 
-export type QuestionFormat = 'mcq' | 'true_false' | 'calculation' | 'scenario' | 'ordering';
+export type QuestionFormat =
+  | 'mcq'
+  | 'true_false'
+  | 'calculation'
+  | 'scenario'
+  | 'ordering';
 
 export interface AssessmentQuestion {
   id: string;
@@ -116,7 +137,7 @@ export interface Topic {
   assessmentQuestions: AssessmentQuestion[];
   relatedMarketLink?: {
     label: string;
-    targetSection: 'stocks' | 'funds' | 'sip' | 'trading';
+    targetSection: string;
   };
 }
 
@@ -138,120 +159,47 @@ export interface DailyTask {
   description: string;
   xpReward: number;
   completed: boolean;
-  actionType: 'lesson' | 'quiz' | 'review' | 'markets' | 'sip';
+  actionType: 'lesson' | 'quiz' | 'review';
 }
 
 export interface Achievement {
   id: string;
   title: string;
   description: string;
-  category: 'Learning' | 'Mastery' | 'Simulation';
+  category: 'Learning' | 'Mastery' | 'Practice';
   unlocked: boolean;
   unlockedAt?: string;
 }
 
-export interface MarketIndex {
+export interface DecisionScenarioOption {
   id: string;
-  name: string;
-  symbol: string;
-  exchange: string;
-  value: number;
-  change: number;
-  changePercent: number;
-  description: string;
-  history1M: number[];
-  history6M: number[];
-  history1Y: number[];
+  label: string;
+  actionSummary: string;
+  isRecommended: boolean;
+  immediateOutcome: string;
+  principleExplanation: string;
+  capabilityTakeaway: string;
 }
 
-export interface StockInstrument {
+export interface DecisionScenario {
   id: string;
-  symbol: string;
-  name: string;
-  sector: string;
-  marketCapCategory: 'Large Cap' | 'Mid Cap';
-  basePrice: number;
-  changePercent: number;
-  peRatio: number;
-  dividendYield: number;
-  high52W: number;
-  low52W: number;
-  riskLevel: 'Moderate' | 'Moderately High' | 'High';
-  about: string;
-  financialHighlights: { label: string; value: string }[];
-  keyConcepts: { title: string; explanation: string }[];
-  priceHistory: number[];
+  order: number;
+  category: string;
+  title: string;
+  requiredTopicId: string;
+  situation: string;
+  financialSnapshot: { label: string; value: string }[];
+  question: string;
+  xpReward: number;
+  options: DecisionScenarioOption[];
 }
 
-export type MutualFundCategory = 'Equity' | 'Debt' | 'Hybrid' | 'Index Fund';
-
-export interface MutualFundInstrument {
-  id: string;
-  name: string;
-  shortName: string;
-  category: MutualFundCategory;
-  riskLevel: 'Low' | 'Low to Moderate' | 'Moderate' | 'Moderately High' | 'High' | 'Very High';
-  baseNav: number;
-  dailyChangePercent: number;
-  cagr1Y: number;
-  cagr3Y: number;
-  cagr5Y: number;
-  expenseRatio: number;
-  minSipAmount: number;
-  minLumpSum: number;
-  objective: string;
-  howItWorks: string;
-  idealFor: string;
-  navHistory: number[];
+export interface DecisionScenarioRecord {
+  scenarioId: string;
+  chosenOptionId: string;
+  isRecommended: boolean;
+  completedAt: string;
 }
-
-export interface VirtualHolding {
-  assetId: string;
-  assetType: 'stock' | 'fund';
-  symbolOrCode: string;
-  name: string;
-  categoryOrSector: string;
-  quantity: number; // shares for stocks, units for mutual funds
-  avgBuyPrice: number;
-  totalInvested: number;
-}
-
-export interface VirtualSipPlan {
-  id: string;
-  fundId: string;
-  fundName: string;
-  category: MutualFundCategory;
-  monthlyAmount: number;
-  durationYears: number;
-  expectedAnnualReturn: number;
-  installmentsCompleted: number;
-  totalContributed: number;
-  accumulatedUnits: number;
-  status: 'Active' | 'Paused';
-  createdAt: string;
-  lastContributionDate: string;
-}
-
-export interface VirtualTransaction {
-  id: string;
-  timestamp: string;
-  type: 'BUY' | 'SELL' | 'SIP_CONTRIBUTION' | 'TRADE_BUY' | 'TRADE_SELL';
-  assetType: 'stock' | 'fund';
-  assetId: string;
-  assetName: string;
-  quantity: number;
-  unitPrice: number;
-  totalAmount: number;
-  realisedPnL?: number;
-  learningTakeaway: {
-    decision: string;
-    outcome: string;
-    explanation: string;
-    takeaway: string;
-  };
-}
-
-export type MarketScenarioId = 'baseline' | 'pullback' | 'tech_rally' | 'rate_ease';
 
 export interface CohortStudentRecord {
   id: string;
@@ -270,14 +218,6 @@ export interface CohortStudentRecord {
   status: 'Strong Progress' | 'On Track' | 'Needs Attention';
   weakTopics: string[];
   topicMasteryMap?: Record<string, MasteryState>;
-}
-
-export interface NotificationItem {
-  id: string;
-  title: string;
-  body: string;
-  timestamp: string;
-  read: boolean;
 }
 
 export interface AppState {
@@ -300,13 +240,6 @@ export interface AppState {
   topicProgress: Record<string, TopicProgress>;
   dailyTasks: DailyTask[];
   achievements: Achievement[];
-  watchlistStockIds: string[];
-  virtualCash: number;
-  initialVirtualGrant: number;
-  holdings: VirtualHolding[];
-  sipPlans: VirtualSipPlan[];
-  transactions: VirtualTransaction[];
-  marketScenario: MarketScenarioId;
+  completedScenarios: Record<string, DecisionScenarioRecord>;
   cohortStudents: CohortStudentRecord[];
-  notifications: NotificationItem[];
 }

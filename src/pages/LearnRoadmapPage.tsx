@@ -16,9 +16,9 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { useFinacate } from '../../context/FinacateContext';
-import { ACADEMIES, ALL_TOPICS, LEARNING_PATHS, TOPIC_MAP } from '../../data/curriculum';
-import type { Topic } from '../../types/finacate';
+import { useFinacate } from '../context/FinacateContext';
+import { ACADEMIES, ALL_TOPICS, LEARNING_PATHS, TOPIC_MAP } from '../data/curriculum';
+import type { Topic } from '../types/finacate';
 import {
   Badge,
   Button,
@@ -27,12 +27,11 @@ import {
   Modal,
   ProgressBar,
   TopicStatusBadge,
-} from '../ui/DesignSystem';
+} from '../components/ui/DesignSystem';
 
-interface LearnRoadmapProps {
+interface LearnRoadmapPageProps {
   onOpenLesson: (topicId: string) => void;
   onOpenQuiz: (topicId: string) => void;
-  onNavigateMarketsSub?: (sub: string) => void;
 }
 
 const iconForAcademy = (name: string) => {
@@ -52,11 +51,12 @@ const iconForAcademy = (name: string) => {
   }
 };
 
-export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
+export const LearnRoadmapPage: React.FC<LearnRoadmapPageProps> = ({
   onOpenLesson,
   onOpenQuiz,
 }) => {
-  const { state, getTopicStatus, isTopicUnlocked } = useFinacate();
+  const { state, getTopicStatus, isTopicUnlocked, hasTopicComprehension } =
+    useFinacate();
   const [selectedPreviewTopic, setSelectedPreviewTopic] = useState<Topic | null>(null);
   const [filterMode, setFilterMode] = useState<'all' | 'assigned' | 'review'>('all');
 
@@ -72,13 +72,30 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
     introduced: progressValues.filter((p) => p.mastery === 'introduced').length,
   };
 
-  // Weak / Recommended Review topics: assessed < 85%
+  // Weak / Recommended Review topics: unlocked, lesson completed, assessed < 85%
   const reviewTopics = ALL_TOPICS.filter((t) => {
     const p = state.topicProgress[t.id];
-    return p && p.bestScorePercent !== null && p.bestScorePercent < 85;
+    return (
+      isTopicUnlocked(t.id) &&
+      p &&
+      p.lessonCompleted &&
+      p.bestScorePercent !== null &&
+      p.bestScorePercent < 85
+    );
   });
 
-  const completedTotal = progressValues.filter((p) => p.lessonCompleted).length;
+  // Align assigned pathway progress 1:1 with StudentHomePage (e.g. 5/13 = 38%)
+  const completedInPath = activePath.requiredTopicIds.filter((tid) => {
+    const p = state.topicProgress[tid];
+    return (
+      p &&
+      (p.lessonCompleted ||
+        p.mastery === 'proficient' ||
+        p.mastery === 'mastered')
+    );
+  }).length;
+  const pathTotal = activePath.requiredTopicIds.length;
+  const pathPct = pathTotal > 0 ? Math.round((completedInPath / pathTotal) * 100) : 0;
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-page-enter">
@@ -96,7 +113,7 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
           </h1>
           <p className="text-sm text-[#364152] mt-1 max-w-2xl">
             Topics connect progressively. Foundational money, saving, and risk concepts
-            unlock advanced investing and trading modules.
+            unlock advanced investing and trading-discipline modules.
           </p>
         </div>
 
@@ -106,7 +123,7 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
             { id: 'all' as const, label: `All Academies (${ALL_TOPICS.length})` },
             {
               id: 'assigned' as const,
-              label: `Cohort Path (${activePath.requiredTopicIds.length})`,
+              label: `Cohort Path (${pathTotal})`,
             },
             { id: 'review' as const, label: `Review (${reviewTopics.length})` },
           ].map((f) => (
@@ -135,13 +152,13 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
                 Assigned Path: {activePath.title}
               </span>
               <span className="text-xs text-[#667085] tabular-nums">
-                {completedTotal} of {ALL_TOPICS.length} lessons done
+                {completedInPath} of {pathTotal} path topics done
               </span>
             </div>
             <ProgressBar
-              value={(completedTotal / ALL_TOPICS.length) * 100}
-              label="Curriculum Lesson Progress"
-              valueLabel={`${Math.round((completedTotal / ALL_TOPICS.length) * 100)}%`}
+              value={pathPct}
+              label="Assigned Pathway Completion"
+              valueLabel={`${pathPct}%`}
             />
             <p className="text-xs text-[#667085]">
               Mastery rules: <strong>Introduced</strong> (started) →{' '}
@@ -193,7 +210,12 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
               <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0" />
               <span className="text-[#364152]">
                 <strong className="text-[#111827]">Recommended Review:</strong>{' '}
-                {reviewTopics.map((rt) => `${rt.shortTitle} (${state.topicProgress[rt.id]?.bestScorePercent}%)`).join(', ')}{' '}
+                {reviewTopics
+                  .map(
+                    (rt) =>
+                      `${rt.shortTitle} (${state.topicProgress[rt.id]?.bestScorePercent}%)`
+                  )
+                  .join(', ')}{' '}
                 — score 85%+ to reach Mastered status.
               </span>
             </div>
@@ -221,7 +243,13 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
             }
             if (filterMode === 'review') {
               const p = state.topicProgress[t.id];
-              return p && p.bestScorePercent !== null && p.bestScorePercent < 85;
+              return (
+                isTopicUnlocked(t.id) &&
+                p &&
+                p.lessonCompleted &&
+                p.bestScorePercent !== null &&
+                p.bestScorePercent < 85
+              );
             }
             return true;
           });
@@ -234,7 +262,6 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
 
           return (
             <div key={academy.id} className="relative">
-              {/* Vertical connector line between Academies */}
               {acadIdx < ACADEMIES.length - 1 && (
                 <div
                   className="hidden sm:block absolute left-7 top-16 -bottom-6 w-0.5 bg-[#D9E2E1] z-0"
@@ -243,7 +270,6 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
               )}
 
               <Card className="relative z-10 space-y-5">
-                {/* Academy Header */}
                 <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#E6ECEB]">
                   <div className="flex items-start gap-3.5">
                     <div className="w-11 h-11 rounded-2xl bg-[#EEF8F7] border border-[#B6E6E0] flex items-center justify-center shrink-0">
@@ -277,7 +303,6 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
                   </div>
                 </div>
 
-                {/* Topic Nodes Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {filteredTopics.map((topic) => {
                     const status = getTopicStatus(topic.id);
@@ -390,16 +415,32 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
                                     : 'outline'
                                 }
                                 size="sm"
-                                onClick={() => onOpenQuiz(topic.id)}
+                                disabled={!prog?.lessonCompleted}
+                                title={
+                                  prog?.lessonCompleted
+                                    ? 'Open topic comprehension assessment'
+                                    : 'Complete the lesson steps first to unlock this assessment'
+                                }
+                                onClick={() => {
+                                  if (prog?.lessonCompleted) {
+                                    onOpenQuiz(topic.id);
+                                  }
+                                }}
                                 leftIcon={
-                                  prog?.mastery === 'mastered' ? (
+                                  !prog?.lessonCompleted ? (
+                                    <Lock className="w-3.5 h-3.5" />
+                                  ) : prog.mastery === 'mastered' ? (
                                     <Sparkles className="w-3.5 h-3.5" />
                                   ) : (
                                     <CheckCircle2 className="w-3.5 h-3.5" />
                                   )
                                 }
                               >
-                                {prog?.attemptsCount ? 'Retake Quiz' : 'Assess'}
+                                {!prog?.lessonCompleted
+                                  ? 'Assess after lesson'
+                                  : prog.attemptsCount
+                                  ? 'Retake Quiz'
+                                  : 'Assess'}
                               </Button>
                             </div>
                           )}
@@ -416,7 +457,7 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
 
       {/* Locked Topic Exploration & Prerequisite Modal */}
       <Modal
-        open={!!selectedPreviewTopic}
+        open={Boolean(selectedPreviewTopic)}
         onClose={() => setSelectedPreviewTopic(null)}
         title={selectedPreviewTopic?.title ?? 'Topic Preview'}
         subtitle="Prerequisite-gated progression — build foundations before advancing"
@@ -450,10 +491,9 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
                   const preTopic = TOPIC_MAP[preId];
                   if (!preTopic) return null;
                   const preUnlocked = isTopicUnlocked(preId);
-                  const preDone =
-                    state.topicProgress[preId]?.lessonCompleted ||
-                    state.topicProgress[preId]?.mastery === 'proficient' ||
-                    state.topicProgress[preId]?.mastery === 'mastered';
+                  const preProg = state.topicProgress[preId];
+                  const preDone = hasTopicComprehension(preId);
+                  const preLessonCompleted = Boolean(preProg?.lessonCompleted);
 
                   return (
                     <div
@@ -465,7 +505,9 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
                         <p className="text-[#667085]">
                           Status:{' '}
                           {preDone
-                            ? 'Completed ✓'
+                            ? 'Comprehension verified (60%+) ✓'
+                            : preUnlocked && preLessonCompleted
+                            ? 'Lesson complete — pass quiz (60%+) to unlock'
                             : preUnlocked
                             ? 'Available now'
                             : 'Complete earlier foundations first'}
@@ -476,10 +518,16 @@ export const LearnRoadmap: React.FC<LearnRoadmapProps> = ({
                           size="sm"
                           onClick={() => {
                             setSelectedPreviewTopic(null);
-                            onOpenLesson(preId);
+                            if (preLessonCompleted) {
+                              onOpenQuiz(preId);
+                            } else {
+                              onOpenLesson(preId);
+                            }
                           }}
                         >
-                          Start Foundation
+                          {preLessonCompleted
+                            ? 'Take Foundation Quiz'
+                            : 'Start Foundation'}
                         </Button>
                       )}
                     </div>

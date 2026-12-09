@@ -10,8 +10,8 @@ import {
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
-import { useFinacate } from '../../context/FinacateContext';
-import { ALL_TOPICS, DEMO_INSTITUTION, LEARNING_PATHS } from '../../data/curriculum';
+import { useFinacate } from '../context/FinacateContext';
+import { ALL_TOPICS, DEMO_INSTITUTION, LEARNING_PATHS } from '../data/curriculum';
 import {
   Badge,
   Button,
@@ -19,9 +19,9 @@ import {
   MasteryBadge,
   Modal,
   ProgressBar,
-} from '../ui/DesignSystem';
+} from '../components/ui/DesignSystem';
 
-export const ProfileSection: React.FC = () => {
+export const ProfilePage: React.FC = () => {
   const { state, studentLevelInfo, loginAs, logout, resetDemoData } = useFinacate();
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [resetBanner, setResetBanner] = useState(false);
@@ -129,7 +129,7 @@ export const ProfileSection: React.FC = () => {
               Capability Milestones &amp; Achievements
             </h2>
             <p className="text-xs text-[#667085]">
-              Milestones unlock directly from real lessons, comprehension scores, and virtual practice.
+              Milestones unlock directly from real lessons, comprehension scores, and guided decision practice.
             </p>
           </div>
           <Badge tone="teal">
@@ -138,7 +138,7 @@ export const ProfileSection: React.FC = () => {
           </Badge>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {state.achievements.map((ach) => (
             <div
               key={ach.id}
@@ -275,13 +275,13 @@ export const ProfileSection: React.FC = () => {
         open={confirmResetOpen}
         onClose={() => setConfirmResetOpen(false)}
         title="Restore Initial Demonstration Data?"
-        subtitle="Resets lessons, quiz scores, XP, virtual holdings, and SIPs back to initial pitch defaults"
+        subtitle="Resets lessons, quiz scores, XP, decision scenarios, and cohort pathway assignments back to baseline"
       >
         <div className="space-y-4 text-sm text-[#364152]">
           <p>
-            This will reset Alex Mathew’s learning progress, virtual ₹1,00,000
-            simulation account, and cohort path assignments to the prepared
-            demonstration baseline.
+            This will restore Alex Mathew’s Stage 2 learning progress, mastery
+            transcript, guided decision practice history, and cohort pathway
+            assignment to the clean demonstration baseline.
           </p>
           <div className="flex justify-end gap-2.5">
             <Button variant="outline" onClick={() => setConfirmResetOpen(false)}>

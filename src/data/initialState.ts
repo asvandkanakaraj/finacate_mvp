@@ -17,7 +17,7 @@ export function buildInitialDemoState(): AppState {
     };
   }
 
-  // Pre-populated realistic progress for Alex Mathew
+  // Pre-populated Stage 1–2 realistic progress for Alex Mathew
   defaultTopicProgress['t-money'] = {
     topicId: 't-money',
     lessonStarted: true,
@@ -51,7 +51,7 @@ export function buildInitialDemoState(): AppState {
     lastScorePercent: 75,
     attemptsCount: 1,
     lastAttemptDate: '27 Nov 2026',
-    mastery: 'proficient', // 75% (<85%) -> surfaces nicely as a review opportunity to reach Mastered!
+    mastery: 'proficient',
   };
 
   defaultTopicProgress['t-saving'] = {
@@ -70,7 +70,7 @@ export function buildInitialDemoState(): AppState {
   defaultTopicProgress['t-emergency'] = {
     topicId: 't-emergency',
     lessonStarted: true,
-    currentStepIndex: 3, // Step 4 of 7
+    currentStepIndex: 3, // Step 4 of 8
     lessonCompleted: false,
     bestScorePercent: null,
     lastScorePercent: null,
@@ -91,9 +91,6 @@ export function buildInitialDemoState(): AppState {
     mastery: 'proficient',
   };
 
-  // Initial Virtual Capital = ₹1,00,000
-  // Invested so far = 8,200 (HDFCBANK) + 7,240 (INFY) + 14,200 (Nifty Index Fund) + 4,000 (Short Debt Fund) = ₹33,640
-  // Remaining Virtual Cash = ₹66,360
   return {
     role: null,
     studentProfile: {
@@ -164,22 +161,6 @@ export function buildInitialDemoState(): AppState {
         unlockedAt: '26 Nov 2026',
       },
       {
-        id: 'ach-first-invest',
-        title: 'First Virtual Investment',
-        description: 'Allocated virtual capital into a stock or mutual fund.',
-        category: 'Simulation',
-        unlocked: true,
-        unlockedAt: '28 Nov 2026',
-      },
-      {
-        id: 'ach-first-sip',
-        title: 'First Virtual SIP Active',
-        description: 'Created a recurring virtual Systematic Investment Plan.',
-        category: 'Simulation',
-        unlocked: true,
-        unlockedAt: '29 Nov 2026',
-      },
-      {
         id: 'ach-personal-fin',
         title: 'Safety Net Architect',
         description: 'Complete all 3 Personal Finance topics including Emergency Funds.',
@@ -187,12 +168,11 @@ export function buildInitialDemoState(): AppState {
         unlocked: false,
       },
       {
-        id: 'ach-diversified',
-        title: 'Balanced Allocator',
-        description: 'Hold at least 3 assets across both Equity and Debt categories.',
-        category: 'Simulation',
-        unlocked: true,
-        unlockedAt: '30 Nov 2026',
+        id: 'ach-decision-practice',
+        title: 'Informed Decision Maker',
+        description: 'Choose a financially sound outcome in a Guided Financial Decision Scenario.',
+        category: 'Practice',
+        unlocked: false,
       },
       {
         id: 'ach-five-mastered',
@@ -202,143 +182,7 @@ export function buildInitialDemoState(): AppState {
         unlocked: false,
       },
     ],
-    watchlistStockIds: ['stk-reliance', 'stk-hdfc', 'stk-infy', 'stk-tcs'],
-    virtualCash: 66360,
-    initialVirtualGrant: 100000,
-    holdings: [
-      {
-        assetId: 'mf-nifty-idx',
-        assetType: 'fund',
-        symbolOrCode: 'NIFTY50-IDX',
-        name: 'Illustrative Nifty 50 Index Fund',
-        categoryOrSector: 'Index Fund',
-        quantity: 100,
-        avgBuyPrice: 142.0,
-        totalInvested: 14200,
-      },
-      {
-        assetId: 'stk-hdfc',
-        assetType: 'stock',
-        symbolOrCode: 'HDFCBANK',
-        name: 'HDFC Bank Ltd.',
-        categoryOrSector: 'Banking & Financial Services',
-        quantity: 5,
-        avgBuyPrice: 1640.0,
-        totalInvested: 8200,
-      },
-      {
-        assetId: 'stk-infy',
-        assetType: 'stock',
-        symbolOrCode: 'INFY',
-        name: 'Infosys Ltd.',
-        categoryOrSector: 'Information Technology',
-        quantity: 4,
-        avgBuyPrice: 1810.0,
-        totalInvested: 7240,
-      },
-      {
-        assetId: 'mf-short-debt',
-        assetType: 'fund',
-        symbolOrCode: 'SHORT-DEBT',
-        name: 'Short-Duration Debt Fund',
-        categoryOrSector: 'Debt',
-        quantity: 125,
-        avgBuyPrice: 32.0,
-        totalInvested: 4000,
-      },
-    ],
-    sipPlans: [
-      {
-        id: 'sip-demo-1',
-        fundId: 'mf-nifty-idx',
-        fundName: 'Illustrative Nifty 50 Index Fund',
-        category: 'Index Fund',
-        monthlyAmount: 2000,
-        durationYears: 5,
-        expectedAnnualReturn: 12,
-        installmentsCompleted: 3,
-        totalContributed: 6000,
-        accumulatedUnits: 42.25,
-        status: 'Active',
-        createdAt: '01 Oct 2026',
-        lastContributionDate: '01 Dec 2026',
-      },
-    ],
-    transactions: [
-      {
-        id: 'tx-104',
-        timestamp: '01 Dec 2026 · 09:30 AM',
-        type: 'SIP_CONTRIBUTION',
-        assetType: 'fund',
-        assetId: 'mf-nifty-idx',
-        assetName: 'Illustrative Nifty 50 Index Fund',
-        quantity: 13.48,
-        unitPrice: 148.4,
-        totalAmount: 2000,
-        learningTakeaway: {
-          decision: 'Automated ₹2,000 monthly SIP installment executed.',
-          outcome: 'Added 13.48 units at illustrative NAV ₹148.40.',
-          explanation:
-            'Fixed monthly contributions buy units across market levels without requiring you to guess market highs or lows.',
-          takeaway: 'Consistency and time horizon drive SIP compounding—not short-term timing.',
-        },
-      },
-      {
-        id: 'tx-103',
-        timestamp: '30 Nov 2026 · 02:15 PM',
-        type: 'BUY',
-        assetType: 'fund',
-        assetId: 'mf-short-debt',
-        assetName: 'Short-Duration Debt Fund',
-        quantity: 125,
-        unitPrice: 32.0,
-        totalAmount: 4000,
-        learningTakeaway: {
-          decision: 'Allocated ₹4,000 virtual capital to a Short-Duration Debt Fund.',
-          outcome: 'Added fixed-income stability alongside equity holdings.',
-          explanation:
-            'Combining low-volatility debt funds with equities cushions overall portfolio drawdowns during market corrections.',
-          takeaway: 'Asset allocation across Debt and Equity moderates portfolio volatility.',
-        },
-      },
-      {
-        id: 'tx-102',
-        timestamp: '29 Nov 2026 · 11:40 AM',
-        type: 'BUY',
-        assetType: 'stock',
-        assetId: 'stk-infy',
-        assetName: 'Infosys Ltd.',
-        quantity: 4,
-        unitPrice: 1810.0,
-        totalAmount: 7240,
-        learningTakeaway: {
-          decision: 'Purchased 4 virtual shares of Infosys Ltd. at ₹1,810.00.',
-          outcome: 'Added IT export sector exposure alongside Banking.',
-          explanation:
-            'Spreading equity exposure across distinct industries reduces single-sector risk.',
-          takeaway: 'Check how each new stock changes your overall sector balance.',
-        },
-      },
-      {
-        id: 'tx-101',
-        timestamp: '28 Nov 2026 · 04:05 PM',
-        type: 'BUY',
-        assetType: 'stock',
-        assetId: 'stk-hdfc',
-        assetName: 'HDFC Bank Ltd.',
-        quantity: 5,
-        unitPrice: 1640.0,
-        totalAmount: 8200,
-        learningTakeaway: {
-          decision: 'Purchased 5 virtual shares of HDFC Bank Ltd. at ₹1,640.00.',
-          outcome: 'Initiated first direct equity position using virtual capital.',
-          explanation:
-            'Direct stock ownership links returns to a single company’s earnings, asset quality, and valuation.',
-          takeaway: 'Keep individual company positions sized sensibly within your portfolio.',
-        },
-      },
-    ],
-    marketScenario: 'baseline',
+    completedScenarios: {},
     cohortStudents: [
       {
         id: 'stu-alex',
@@ -475,29 +319,6 @@ export function buildInitialDemoState(): AppState {
         lastActive: '5 days ago',
         status: 'Needs Attention',
         weakTopics: ['Budgeting Systems (50%)', 'Banking & Deposits (60%)'],
-      },
-    ],
-    notifications: [
-      {
-        id: 'notif-1',
-        title: 'Cohort Learning Path Active',
-        body: 'Finacate Demo College assigned "Campus Financial Capability Core" for Semester 4.',
-        timestamp: '2h ago',
-        read: false,
-      },
-      {
-        id: 'notif-2',
-        title: 'Virtual SIP Contribution Logged',
-        body: '₹2,000 monthly virtual SIP in Illustrative Nifty 50 Index Fund added 13.48 units.',
-        timestamp: 'Today',
-        read: false,
-      },
-      {
-        id: 'notif-3',
-        title: 'Next Unlock Ready',
-        body: 'Finish Building an Emergency Fund to complete Stage 2 Personal Finance.',
-        timestamp: 'Yesterday',
-        read: true,
       },
     ],
   };

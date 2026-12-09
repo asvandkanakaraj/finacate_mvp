@@ -2,7 +2,6 @@ import React from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  Info,
   Lock,
   Sparkles,
   X,
@@ -90,12 +89,14 @@ export const Card: React.FC<{
   onClick?: () => void;
   hoverable?: boolean;
   padding?: 'none' | 'sm' | 'md' | 'lg';
+  tone?: 'light' | 'dark';
 }> = ({
   children,
   className = '',
   onClick,
   hoverable = false,
   padding = 'md',
+  tone = 'light',
 }) => {
   const padMap = {
     none: '',
@@ -103,6 +104,10 @@ export const Card: React.FC<{
     md: 'p-5 sm:p-6',
     lg: 'p-6 sm:p-8',
   };
+  const surface =
+    tone === 'dark'
+      ? 'bg-[#111827] text-white border border-[#111827]'
+      : 'bg-white border border-[#D9E2E1]';
   const interactive =
     onClick || hoverable
       ? 'cursor-pointer transition-all duration-150 hover:border-[#9CC5C2] hover:shadow-sm'
@@ -111,7 +116,7 @@ export const Card: React.FC<{
   return (
     <div
       onClick={onClick}
-      className={`bg-white border border-[#D9E2E1] rounded-2xl ${padMap[padding]} ${interactive} ${className}`}
+      className={`${surface} rounded-2xl ${padMap[padding]} ${interactive} ${className}`}
     >
       {children}
     </div>
@@ -247,28 +252,6 @@ export const ProgressBar: React.FC<{
   );
 };
 
-/* ---------- Disclosure Banner (Demo Data / Virtual Money Notice) ---------- */
-export const DisclosureBanner: React.FC<{
-  label: string;
-  detail?: string;
-  tone?: 'neutral' | 'teal' | 'amber';
-}> = ({ label, detail, tone = 'neutral' }) => {
-  const styles = {
-    neutral: 'bg-[#F2F5F4] border-[#D9E2E1] text-[#364152]',
-    teal: 'bg-[#EEF8F7] border-[#B6E6E0] text-[#056C69]',
-    amber: 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]',
-  };
-  return (
-    <div
-      className={`flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-xl border text-xs ${styles[tone]}`}
-    >
-      <Info className="w-3.5 h-3.5 shrink-0" />
-      <span className="font-semibold">{label}</span>
-      {detail && <span className="text-[#667085] hidden sm:inline">• {detail}</span>}
-    </div>
-  );
-};
-
 /* ---------- Modal ---------- */
 export const Modal: React.FC<{
   open: boolean;
@@ -369,9 +352,4 @@ export function formatINR(amount: number, decimals = 0): string {
     maximumFractionDigits: decimals,
   });
   return `${isNeg ? '-₹' : '₹'}${formatted}`;
-}
-
-export function formatSignedPercent(pct: number): string {
-  const sign = pct > 0 ? '+' : '';
-  return `${sign}${pct.toFixed(2)}%`;
 }

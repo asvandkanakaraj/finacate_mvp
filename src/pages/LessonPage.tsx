@@ -9,24 +9,24 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { useFinacate } from '../../context/FinacateContext';
-import { ACADEMIES, TOPIC_MAP } from '../../data/curriculum';
+import { useFinacate } from '../context/FinacateContext';
+import { ACADEMIES, TOPIC_MAP } from '../data/curriculum';
 import {
   Badge,
   Button,
   Card,
   MasteryBadge,
   ProgressBar,
-} from '../ui/DesignSystem';
-import { InteractivePracticeWidget } from './InteractivePracticeWidget';
+} from '../components/ui/DesignSystem';
+import { InteractivePracticeWidget } from '../components/learning/InteractivePracticeWidget';
 
-interface LessonPlayerProps {
+interface LessonPageProps {
   topicId: string;
   onExit: () => void;
   onProceedToQuiz: (topicId: string) => void;
 }
 
-export const LessonPlayer: React.FC<LessonPlayerProps> = ({
+export const LessonPage: React.FC<LessonPageProps> = ({
   topicId,
   onExit,
   onProceedToQuiz,
@@ -63,6 +63,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const academy = ACADEMIES.find((a) => a.id === topic.academyId);
   const isFinalAssessmentGate = stepIdx >= topic.lessonSteps.length;
   const currentStep = !isFinalAssessmentGate ? topic.lessonSteps[stepIdx] : null;
+  const maxReachedStepIdx = prog?.lessonCompleted
+    ? topic.lessonSteps.length - 1
+    : Math.max(stepIdx, prog?.currentStepIndex ?? 0);
+  const canOpenAssessmentGate = Boolean(prog?.lessonCompleted);
 
   const handleNext = () => {
     if (stepIdx < topic.lessonSteps.length - 1) {
@@ -118,34 +122,49 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           value={((stepIdx + 1) / totalSteps) * 100}
         />
 
-        {/* Clickable Step Breadcrumbs */}
+        {/* Clickable Step Breadcrumbs (forward unread steps & assessment gate locked until earned) */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {topic.lessonSteps.map((s, idx) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => changeStep(idx)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
-                idx === stepIdx
-                  ? 'bg-[#111827] text-white'
-                  : idx < stepIdx || prog?.lessonCompleted
-                  ? 'bg-[#EEF8F7] text-[#056C69]'
-                  : 'bg-[#F7FAF9] text-[#667085]'
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
+          {topic.lessonSteps.map((s, idx) => {
+            const stepReachable = idx <= maxReachedStepIdx;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                disabled={!stepReachable}
+                onClick={() => {
+                  if (stepReachable) changeStep(idx);
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition ${
+                  idx === stepIdx
+                    ? 'bg-[#111827] text-white cursor-pointer'
+                    : stepReachable
+                    ? 'bg-[#EEF8F7] text-[#056C69] cursor-pointer'
+                    : 'bg-[#F7FAF9] text-[#94A3B8] opacity-65 cursor-not-allowed'
+                }`}
+              >
+                {s.label}
+              </button>
+            );
+          })}
           <button
             type="button"
+            disabled={!canOpenAssessmentGate}
+            title={
+              canOpenAssessmentGate
+                ? 'Proceed to Assessment Gate'
+                : 'Complete all lesson steps first to unlock the assessment'
+            }
             onClick={() => {
-              completeLesson(topic.id);
-              changeStep(topic.lessonSteps.length);
+              if (canOpenAssessmentGate) {
+                changeStep(topic.lessonSteps.length);
+              }
             }}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition ${
               isFinalAssessmentGate
-                ? 'bg-[#078A84] text-white'
-                : 'bg-[#F7FAF9] text-[#667085]'
+                ? 'bg-[#078A84] text-white cursor-pointer'
+                : canOpenAssessmentGate
+                ? 'bg-[#EEF8F7] text-[#056C69] cursor-pointer'
+                : 'bg-[#F7FAF9] text-[#94A3B8] opacity-65 cursor-not-allowed'
             }`}
           >
             8. Assessment

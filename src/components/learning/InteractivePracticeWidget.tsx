@@ -269,7 +269,7 @@ export const InteractivePracticeWidget: React.FC<{
             {selectedHorizon === 'short' && (
               <>
                 <p className="font-bold text-[#111827]">
-                  Priority: 100% Capital Protection & Liquidity
+                  Priority: 100% Capital Protection &amp; Liquidity
                 </p>
                 <p className="text-[#364152]">
                   Suitable Mix: Savings Account, Sweep FD, or Liquid/Overnight Debt Fund. Avoid
