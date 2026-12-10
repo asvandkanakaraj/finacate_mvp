@@ -7,46 +7,52 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Environment files & secrets (never commit real credentials)
 .env
 .env.*
+frontend/.env
+frontend/.env.*
+backend/.env
+backend/.env.*
 !.env.example
-node_modules
-dist
-dist-ssr
+!frontend/.env.example
+!backend/.env.example
+
+# Frontend dependencies & builds
+node_modules/
+frontend/node_modules/
+.vite/
+frontend/.vite/
+dist/
+frontend/dist/
+dist-ssr/
 *.local
+*.tsbuildinfo
+
+# Python virtual environments, caches & test artifacts
+.venv/
+backend/.venv/
+venv/
+backend/venv/
 __pycache__/
 *.py[cod]
-.venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+coverage/
 coverage.xml
 
-# Editor directories and files
+# Local databases
+*.db
+*.sqlite3
+
+# Editor & OS files
 .vscode/*
 !.vscode/extensions.json
-.idea
+.idea/
 .DS_Store
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-
-# Environment secrets
-.env
-.env.*
-!.env.example
-
-# Python
-.venv/
-venv/
-__pycache__/
-*.py[cod]
-
-# Local databases
-*.db
-*.sqlite3
-
-# Build outputs
-coverage/

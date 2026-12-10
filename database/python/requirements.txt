@@ -1,2 +1,0 @@
-psycopg[binary,pool]>=3.2,<4
-json5>=0.9,<1

@@ -1,33 +1,39 @@
 from functools import lru_cache
+from pathlib import Path
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
+    """Environment configuration loaded from backend/.env."""
+
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(BACKEND_ROOT / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
 
-    database_url: SecretStr = SecretStr("")
-    jwt_secret_key: SecretStr = SecretStr("")
-    access_token_expire_minutes: int = 30
-    cors_origins: list[str] = Field(default_factory=list)
+    app_env: str = "development"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    supabase_url: str = ""
+    supabase_service_role_key: SecretStr = SecretStr("")
 
-    @field_validator("access_token_expire_minutes")
-    @classmethod
-    def validate_token_expiry(cls, value: int) -> int:
-        if value < 1 or value > 1440:
-            raise ValueError("Access-token expiry must be between 1 and 1440 minutes.")
-        return value
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
-    def validate_runtime(self) -> None:
-        if not self.database_url.get_secret_value():
-            raise RuntimeError("DATABASE_URL must be set.")
-        if len(self.jwt_secret_key.get_secret_value()) < 32:
-            raise RuntimeError("JWT_SECRET_KEY must contain at least 32 characters.")
+    @property
+    def normalized_supabase_url(self) -> str:
+        return self.supabase_url.strip().rstrip("/")
+
+    @property
+    def is_supabase_configured(self) -> bool:
+        url = self.normalized_supabase_url
+        key = self.supabase_service_role_key.get_secret_value().strip()
+        return bool(url.startswith("https://") and len(key) > 20)
 
 
 @lru_cache
