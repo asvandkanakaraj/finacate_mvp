@@ -1,0 +1,7 @@
+project_id = "finacate-mvp"
+
+[functions.submit-assessment]
+verify_jwt = true
+
+[functions.provision-campus-member]
+verify_jwt = true

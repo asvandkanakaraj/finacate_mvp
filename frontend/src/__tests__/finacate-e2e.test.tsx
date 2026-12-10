@@ -12,10 +12,15 @@ import {
   hasPassedTopicAssessment,
   resolveNonDowngradingMastery,
 } from '../domain/learningRules';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  API_BASE_URL,
-  fetchBackendHealth,
-} from '../services/apiClient';
+  detectPrivilegedKeyLeak,
+  setSupabaseClientForTesting,
+} from '../lib/supabaseClient';
+import {
+  probeSupabaseHealth,
+  syncAssessmentToSupabase,
+} from '../services/finacateSupabaseService';
 
 window.scrollTo = vi.fn();
 
@@ -26,6 +31,7 @@ describe('Finacate Simplified MVP End-to-End Verification', () => {
   });
 
   afterEach(() => {
+    setSupabaseClientForTesting(undefined);
     cleanup();
   });
 
@@ -733,31 +739,333 @@ describe('Finacate Simplified MVP End-to-End Verification', () => {
     ]);
   });
 
-  it('13. Centralized API Client: resolves configurable VITE_API_BASE_URL and parses FastAPI /health contract', async () => {
-    expect(API_BASE_URL).toBe('http://localhost:8000');
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        status: 'ok',
-        service: 'finacate-api',
-        environment: 'development',
-        supabase_configured: false,
-        supabase_connected: false,
-        supabase_state: 'unconfigured',
-        missing_tables: ['institutions'],
-        detail: 'Running in local demo mode.',
-      }),
-    } as Response);
+  it('13. Frontend Key Security Guard: blocks sb_secret_* and service_role JWTs while allowing publishable and anon keys', () => {
+    expect(detectPrivilegedKeyLeak('sb_secret_abc1234567890')).toBe(true);
+    expect(detectPrivilegedKeyLeak('sb_publishable_abc1234567890')).toBe(false);
 
-    const health = await fetchBackendHealth();
-    expect(fetchSpy).toHaveBeenCalledWith(
-      'http://localhost:8000/health',
-      expect.objectContaining({
-        headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
-      })
+    const fakeServiceRoleJwt = `eyJhbGciOiJIUzI1NiJ9.${btoa(
+      JSON.stringify({ role: 'service_role' })
+    )}.sig`;
+    const fakeAnonJwt = `eyJhbGciOiJIUzI1NiJ9.${btoa(
+      JSON.stringify({ role: 'anon' })
+    )}.sig`;
+
+    expect(detectPrivilegedKeyLeak(fakeServiceRoleJwt)).toBe(true);
+    expect(detectPrivilegedKeyLeak(fakeAnonJwt)).toBe(false);
+  });
+
+  it('14. Supabase Auth & DB-Side RLS Authorization: rejects unlisted users, ignores spoofed UI tab, and hydrates Student & Educator roles from auth.uid()', async () => {
+    const rpcCalls: { fn: string; args?: unknown }[] = [];
+    let signOutCount = 0;
+    let currentMockEmail = 'outsider@example.com';
+
+    const createMockClient = () =>
+      ({
+        auth: {
+          signInWithPassword: vi.fn(async ({ email }: { email: string }) => {
+            currentMockEmail = email;
+            return {
+              data: { user: { id: 'uid-test', email } },
+              error: null,
+            };
+          }),
+          getSession: vi.fn(async () => ({
+            data: {
+              session: { user: { id: 'uid-test', email: currentMockEmail } },
+            },
+          })),
+          signOut: vi.fn(async () => {
+            signOutCount += 1;
+            return { error: null };
+          }),
+          onAuthStateChange: vi.fn(() => ({
+            data: { subscription: { unsubscribe: vi.fn() } },
+          })),
+        },
+        rpc: vi.fn(async (fn: string, args?: unknown) => {
+          rpcCalls.push({ fn, args });
+          if (fn === 'finacate_health_status') {
+            return {
+              data: { schema_ready: true, topic_rules_seeded: true },
+              error: null,
+            };
+          }
+          if (fn === 'resolve_authenticated_member') {
+            if (currentMockEmail === 'alex.mathew@demo.finacate.edu') {
+              return {
+                data: {
+                  authorized: true,
+                  role: 'student',
+                  member_id: 'stu-alex',
+                  institution_id: 'inst-fdc-01',
+                  cohort_id: 'cohort-fdc-2026',
+                },
+                error: null,
+              };
+            }
+            if (currentMockEmail === 'faculty@demo.finacate.edu') {
+              return {
+                data: {
+                  authorized: true,
+                  role: 'educator',
+                  member_id: 'ed-1',
+                  institution_id: 'inst-fdc-01',
+                  cohort_id: 'cohort-fdc-2026',
+                },
+                error: null,
+              };
+            }
+            return {
+              data: {
+                authorized: false,
+                role: null,
+                detail: 'Account is not enrolled in a partner institution.',
+              },
+              error: null,
+            };
+          }
+          return { data: { ok: true }, error: null };
+        }),
+        from: vi.fn((table: string) => {
+          const chain: Record<string, unknown> = {};
+          chain.select = vi.fn(() => chain);
+          chain.eq = vi.fn(() => chain);
+          chain.order = vi.fn(async () => {
+            if (table === 'cohorts') {
+              return {
+                data: [
+                  {
+                    id: 'cohort-fdc-2026',
+                    institution_id: 'inst-fdc-01',
+                    name: 'Cohort 2026',
+                    academic_year: '2026–27',
+                    assigned_path_id: 'path-core',
+                  },
+                ],
+                error: null,
+              };
+            }
+            if (table === 'students') {
+              return {
+                data: [
+                  {
+                    id: 'stu-alex',
+                    full_name: 'Alex Mathew',
+                    student_code: 'FDC-2026-104',
+                    program: 'B.Com (Hons.)',
+                    year_label: 'Year 2',
+                    xp: 720,
+                    streak_days: 7,
+                    last_active_label: 'Just now',
+                    status_label: 'On Track',
+                    weak_topics: [],
+                  },
+                ],
+                error: null,
+              };
+            }
+            return { data: [], error: null };
+          });
+          chain.maybeSingle = vi.fn(async () => {
+            if (table === 'students') {
+              return {
+                data: {
+                  id: 'stu-alex',
+                  institution_id: 'inst-fdc-01',
+                  cohort_id: 'cohort-fdc-2026',
+                  student_code: 'FDC-2026-104',
+                  full_name: 'Alex Mathew',
+                  first_name: 'Alex',
+                  email: 'alex.mathew@demo.finacate.edu',
+                  program: 'B.Com (Hons.)',
+                  semester: 'Semester 4',
+                  avatar_initials: 'AM',
+                  xp: 720,
+                  streak_days: 7,
+                  joined_label: 'Oct 2026',
+                },
+                error: null,
+              };
+            }
+            if (table === 'cohorts') {
+              return {
+                data: { id: 'cohort-fdc-2026', assigned_path_id: 'path-core' },
+                error: null,
+              };
+            }
+            return { data: null, error: null };
+          });
+          if (table === 'student_topic_progress') {
+            chain.select = vi.fn(async () => ({
+              data: [
+                {
+                  student_id: 'stu-alex',
+                  topic_id: 't-money',
+                  lesson_started: true,
+                  current_step_index: 6,
+                  lesson_completed: true,
+                  best_score_percent: 100,
+                  last_score_percent: 100,
+                  attempts_count: 1,
+                  last_attempt_at: null,
+                  mastery: 'mastered',
+                },
+                {
+                  student_id: 'stu-alex',
+                  topic_id: 't-cashflow',
+                  lesson_started: true,
+                  current_step_index: 6,
+                  lesson_completed: true,
+                  best_score_percent: 100,
+                  last_score_percent: 100,
+                  attempts_count: 1,
+                  last_attempt_at: null,
+                  mastery: 'mastered',
+                },
+                {
+                  student_id: 'stu-alex',
+                  topic_id: 't-budgeting',
+                  lesson_started: true,
+                  current_step_index: 6,
+                  lesson_completed: true,
+                  best_score_percent: 75,
+                  last_score_percent: 75,
+                  attempts_count: 1,
+                  last_attempt_at: null,
+                  mastery: 'proficient',
+                },
+              ],
+              error: null,
+            }));
+          }
+          return chain;
+        }),
+        functions: {
+          invoke: vi.fn(async () => ({ data: { ok: true }, error: null })),
+        },
+      }) as unknown as SupabaseClient;
+
+    setSupabaseClientForTesting(createMockClient());
+
+    let ctxRef: ReturnType<typeof useFinacate> | null = null;
+    const Probe: React.FC = () => {
+      ctxRef = useFinacate();
+      return null;
+    };
+
+    render(
+      <FinacateProvider>
+        <Probe />
+      </FinacateProvider>
     );
-    expect(health.status).toBe('ok');
-    expect(health.supabase_state).toBe('unconfigured');
-    fetchSpy.mockRestore();
+
+    // 1. Unlisted email is rejected by DB-side resolve_authenticated_member and signed out
+    await act(async () => {
+      const rejected = await ctxRef!.signInWithCampusCredentials(
+        'outsider@example.com',
+        'Password123!'
+      );
+      expect(rejected.ok).toBe(false);
+    });
+    expect(ctxRef!.state.role).toBeNull();
+    expect(signOutCount).toBe(1);
+
+    // 2. Enrolled student signs in -> role comes strictly from DB ('student'), hydrated XP = 720
+    await act(async () => {
+      const ok = await ctxRef!.signInWithCampusCredentials(
+        'alex.mathew@demo.finacate.edu',
+        'CampusPass123!'
+      );
+      expect(ok.ok).toBe(true);
+    });
+    expect(ctxRef!.state.role).toBe('student');
+    expect(ctxRef!.state.xp).toBe(720);
+    expect(ctxRef!.supabaseStatus.authenticated).toBe(true);
+
+    // 3. Authenticated student actions call Postgres RPCs / Edge Functions
+    await act(async () => {
+      ctxRef!.startOrUpdateLessonStep('t-saving', 2);
+      ctxRef!.completeLesson('t-saving');
+      ctxRef!.submitDecisionScenario('sc-stipend-budget', 'opt-balanced-system');
+    });
+    expect(rpcCalls.some((c) => c.fn === 'record_lesson_step')).toBe(true);
+    expect(rpcCalls.some((c) => c.fn === 'complete_student_lesson')).toBe(true);
+    expect(rpcCalls.some((c) => c.fn === 'submit_decision_scenario')).toBe(true);
+
+    // 4. Enrolled educator signs in -> role comes from DB ('educator') & pathway update calls RPC
+    await act(async () => {
+      const edOk = await ctxRef!.signInWithCampusCredentials(
+        'faculty@demo.finacate.edu',
+        'FacultyPass123!'
+      );
+      expect(edOk.ok).toBe(true);
+    });
+    expect(ctxRef!.state.role).toBe('educator');
+    await act(async () => {
+      ctxRef!.assignLearningPathToCohort('path-markets');
+    });
+    expect(rpcCalls.some((c) => c.fn === 'assign_cohort_learning_path')).toBe(
+      true
+    );
+  });
+
+  it('15. Edge Function Assessment Grading & Disconnected/Unmigrated Fallback Handling', async () => {
+    // Part A: Edge Function fails/undeployed -> falls back cleanly to submit_topic_assessment RPC
+    const rpcSpy = vi.fn(async () => ({ data: { ok: true }, error: null }));
+    const invokeSpy = vi.fn(async () => ({
+      data: null,
+      error: new Error('FunctionsFetchError: 404'),
+    }));
+
+    setSupabaseClientForTesting({
+      rpc: rpcSpy,
+      functions: { invoke: invokeSpy },
+    } as unknown as SupabaseClient);
+
+    await syncAssessmentToSupabase({
+      topicId: 't-money',
+      correctCount: 4,
+      totalQuestions: 4,
+      answersByQuestionId: { 'q-m-1': 1, 'q-m-2': 1, 'q-m-3': 1, 'q-m-4': 0 },
+    });
+
+    expect(invokeSpy).toHaveBeenCalledWith('submit-assessment', {
+      body: {
+        topicId: 't-money',
+        answers: { 'q-m-1': 1, 'q-m-2': 1, 'q-m-3': 1, 'q-m-4': 0 },
+      },
+    });
+    expect(rpcSpy).toHaveBeenCalledWith('submit_topic_assessment', {
+      p_topic_id: 't-money',
+      p_correct_count: 4,
+      p_total_questions: 4,
+    });
+
+    // Part B: Unconfigured client -> probeSupabaseHealth reports 'unconfigured'
+    setSupabaseClientForTesting(null);
+    const unconf = await probeSupabaseHealth();
+    expect(unconf.state).toBe('unconfigured');
+
+    // Part C: Missing SQL migration (PGRST202) -> reports 'connected_needs_migration'
+    setSupabaseClientForTesting({
+      rpc: vi.fn(async () => ({
+        data: null,
+        error: {
+          code: 'PGRST202',
+          message: 'Could not find the function public.finacate_health_status',
+        },
+      })),
+    } as unknown as SupabaseClient);
+    const unmig = await probeSupabaseHealth();
+    expect(unmig.state).toBe('connected_needs_migration');
+
+    // Part D: Network disconnect -> reports 'connection_error' cleanly without throwing
+    setSupabaseClientForTesting({
+      rpc: vi.fn(async () => {
+        throw new Error('Failed to fetch');
+      }),
+    } as unknown as SupabaseClient);
+    const netErr = await probeSupabaseHealth();
+    expect(netErr.state).toBe('connection_error');
   });
 });

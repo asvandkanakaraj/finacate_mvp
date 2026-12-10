@@ -20,28 +20,23 @@ import {
   resolveNonDowngradingMastery,
   resolveReviewCandidateTopic,
 } from '../domain/learningRules';
+import { getSupabaseClient } from '../lib/supabaseClient';
 import {
-  fetchBackendHealth,
-  fetchCohortDashboard,
-  fetchStudentProgressBundle,
-  mapApiBundleToFrontendFields,
-  mapApiCohortStudents,
-  patchCohortLearningPath,
-  postAssessmentAttempt,
-  postDecisionScenarioAttempt,
-  postLessonCompletion,
-  postLessonStep,
-} from '../services/apiClient';
+  loadAuthenticatedEducatorData,
+  loadAuthenticatedStudentData,
+  probeSupabaseHealth,
+  resolveCurrentSessionMember,
+  signInCampusMemberWithPassword,
+  signOutSupabaseSession,
+  syncAssessmentToSupabase,
+  syncCohortPathAssignmentToSupabase,
+  syncDecisionScenarioToSupabase,
+  syncLessonCompletionToSupabase,
+  syncLessonStepToSupabase,
+  type SupabaseConnectionStatus,
+} from '../services/finacateSupabaseService';
 
 const STORAGE_KEY = 'finacate_mvp_state_v2';
-
-export interface BackendConnectionInfo {
-  apiReachable: boolean;
-  supabaseConfigured: boolean;
-  supabaseConnected: boolean;
-  mode: 'local_demo' | 'api_demo_mode' | 'supabase_live';
-  detail: string;
-}
 
 function formatTodayLabel(): string {
   return new Date().toLocaleDateString('en-GB', {
@@ -53,7 +48,15 @@ function formatTodayLabel(): string {
 
 export interface FinacateContextValue {
   state: AppState;
-  backendConnection: BackendConnectionInfo;
+  supabaseStatus: SupabaseConnectionStatus;
+  cloudSyncError: string | null;
+  activeCohortId: string;
+
+  // Authentication & demo session controls
+  signInWithCampusCredentials: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; errorMessage?: string }>;
   loginAs: (role: Exclude<UserRole, null>) => void;
   logout: () => void;
   resetDemoData: () => void;
@@ -79,7 +82,8 @@ export interface FinacateContextValue {
   submitAssessment: (
     topicId: string,
     correctCount: number,
-    totalQuestions: number
+    totalQuestions: number,
+    answersByQuestionId?: Record<string, number>
   ) => {
     scorePercent: number;
     newMastery: MasteryState;
@@ -129,7 +133,7 @@ function syncAlexIntoCohort(next: AppState): AppState {
   return {
     ...next,
     cohortStudents: next.cohortStudents.map((stu) =>
-      stu.id === 'stu-alex'
+      stu.id === next.studentProfile.id || stu.id === 'stu-alex'
         ? {
             ...stu,
             assignedPathId: next.assignedPathId,
@@ -188,9 +192,10 @@ function evaluateAchievements(state: AppState): AppState {
   return { ...state, achievements: updatedAchievements };
 }
 
-export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
+export const FinacateProvider: React.FC<{
+  children: React.ReactNode;
+  enableCloudBootstrapInTest?: boolean;
+}> = ({ children, enableCloudBootstrapInTest = false }) => {
   const [state, setState] = useState<AppState>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -211,6 +216,18 @@ export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
     return buildInitialDemoState();
   });
 
+  const [activeCohortId, setActiveCohortId] = useState<string>('cohort-fdc-2026');
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const [supabaseStatus, setSupabaseStatus] =
+    useState<SupabaseConnectionStatus>({
+      configured: false,
+      schemaReady: false,
+      authenticated: false,
+      authEmail: null,
+      state: 'unconfigured',
+      detail: 'Running on local demonstration data.',
+    });
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -219,83 +236,121 @@ export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [state]);
 
-  const [backendConnection, setBackendConnection] =
-    useState<BackendConnectionInfo>({
-      apiReachable: false,
-      supabaseConfigured: false,
-      supabaseConnected: false,
-      mode: 'local_demo',
-      detail: 'Running on local demonstration data.',
-    });
+  const hydrateFromAuthenticatedRole = async (
+    role: Exclude<UserRole, null>,
+    authEmail: string | null,
+    cohortIdHint?: string | null
+  ) => {
+    if (role === 'student') {
+      const cloud = await loadAuthenticatedStudentData(state.topicProgress);
+      setActiveCohortId(cloud.cohortId);
+      setState((prev) => {
+        const hydrated: AppState = {
+          ...prev,
+          role: 'student',
+          studentProfile: cloud.profile,
+          institutionId: cloud.institutionId,
+          assignedPathId: cloud.assignedPathId,
+          xp: cloud.xp,
+          streakDays: cloud.streakDays,
+          topicProgress: cloud.topicProgress,
+          completedScenarios: cloud.completedScenarios,
+        };
+        return syncAlexIntoCohort(evaluateAchievements(hydrated));
+      });
+    } else {
+      const edCloud = await loadAuthenticatedEducatorData(cohortIdHint);
+      setActiveCohortId(edCloud.cohortId);
+      setState((prev) => ({
+        ...prev,
+        role: 'educator',
+        institutionId: edCloud.institutionId,
+        assignedPathId: edCloud.assignedPathId,
+        cohortStudents: edCloud.cohortStudents,
+      }));
+    }
 
-  // Probe FastAPI /health on startup and hydrate from Supabase when connected
+    setSupabaseStatus({
+      configured: true,
+      schemaReady: true,
+      authenticated: true,
+      authEmail,
+      state: 'authenticated_cloud',
+      detail: `Authenticated via Supabase Auth (${authEmail ?? role}) · RLS & cloud persistence active.`,
+    });
+    setCloudSyncError(null);
+  };
+
+  // Probe Supabase readiness & restore existing Supabase Auth session on mount
   useEffect(() => {
-    if (import.meta.env.MODE === 'test') return;
+    if (import.meta.env.MODE === 'test' && !enableCloudBootstrapInTest) return;
     let cancelled = false;
 
-    async function probeAndHydrate() {
+    async function bootstrapSupabase() {
+      const health = await probeSupabaseHealth();
+      if (cancelled) return;
+
+      if (!health.schemaReady) {
+        setSupabaseStatus({
+          ...health,
+          authenticated: false,
+          authEmail: null,
+        });
+        return;
+      }
+
       try {
-        const health = await fetchBackendHealth();
+        const existing = await resolveCurrentSessionMember();
         if (cancelled) return;
 
-        if (health.supabase_connected) {
-          setBackendConnection({
-            apiReachable: true,
-            supabaseConfigured: true,
-            supabaseConnected: true,
-            mode: 'supabase_live',
-            detail: health.detail,
-          });
-
-          const [bundle, cohortDash] = await Promise.all([
-            fetchStudentProgressBundle('stu-alex'),
-            fetchCohortDashboard('cohort-fdc-2026'),
-          ]);
-          if (cancelled) return;
-
-          setState((prev) => {
-            const mapped = mapApiBundleToFrontendFields(
-              bundle,
-              prev.topicProgress
-            );
-            const hydrated: AppState = {
-              ...prev,
-              assignedPathId: bundle.student.assigned_path_id,
-              xp: bundle.student.xp,
-              streakDays: bundle.student.streak_days,
-              topicProgress: mapped.topicProgress,
-              completedScenarios: mapped.completedScenarios,
-              cohortStudents: mapApiCohortStudents(cohortDash),
-            };
-            return syncAlexIntoCohort(evaluateAchievements(hydrated));
-          });
-        } else {
-          setBackendConnection({
-            apiReachable: true,
-            supabaseConfigured: health.supabase_configured,
-            supabaseConnected: false,
-            mode: 'api_demo_mode',
-            detail: health.detail,
-          });
+        if (existing.ok && existing.role) {
+          await hydrateFromAuthenticatedRole(
+            existing.role,
+            existing.authEmail,
+            existing.cohortId
+          );
+          return;
         }
-      } catch {
+      } catch (err) {
         if (!cancelled) {
-          setBackendConnection({
-            apiReachable: false,
-            supabaseConfigured: false,
-            supabaseConnected: false,
-            mode: 'local_demo',
-            detail: 'FastAPI unreachable — running safely on local demonstration data.',
-          });
+          setCloudSyncError(
+            err instanceof Error ? err.message : 'Failed to restore cloud session.'
+          );
         }
+      }
+
+      if (!cancelled) {
+        setSupabaseStatus({
+          ...health,
+          authenticated: false,
+          authEmail: null,
+        });
       }
     }
 
-    void probeAndHydrate();
+    void bootstrapSupabase();
+
+    const supabase = getSupabaseClient();
+    const subscription = supabase?.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT' && !cancelled) {
+        setSupabaseStatus((prev) => ({
+          ...prev,
+          authenticated: false,
+          authEmail: null,
+          state: prev.schemaReady ? 'connected_ready' : prev.state,
+          detail: prev.schemaReady
+            ? 'Connected to Supabase Cloud. Sign in with a campus account to persist progress.'
+            : prev.detail,
+        }));
+      }
+    });
+
     return () => {
       cancelled = true;
+      subscription?.data?.subscription?.unsubscribe();
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enableCloudBootstrapInTest]);
 
   const unlockedMap = useMemo(
     () => computeUnlockedMap(state.topicProgress),
@@ -358,7 +413,7 @@ export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
         return TOPIC_MAP[tid];
       }
     }
-    return ALL_TOPICS[0];
+    return TOPIC_MAP[activePath.requiredTopicIds[0]];
   }, [state.assignedPathId, state.topicProgress, unlockedMap]);
 
   const reviewCandidateTopic = useMemo(
@@ -376,24 +431,63 @@ export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
     [state.xp]
   );
 
-  /* ---------- Actions ---------- */
+  const signInWithCampusCredentials = async (
+    email: string,
+    password: string
+  ): Promise<{ ok: boolean; errorMessage?: string }> => {
+    const res = await signInCampusMemberWithPassword(email, password);
+    if (!res.ok || !res.role) {
+      return {
+        ok: false,
+        errorMessage: res.errorMessage ?? 'Sign-in failed.',
+      };
+    }
+
+    try {
+      await hydrateFromAuthenticatedRole(
+        res.role,
+        res.authEmail,
+        res.cohortId
+      );
+      return { ok: true };
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Authenticated, but failed to load campus data under RLS.';
+      setCloudSyncError(message);
+      return { ok: false, errorMessage: message };
+    }
+  };
+
+  // Local Demo Preview mode switcher (leaves Supabase Auth unauthenticated so demo clicks never write unverified data)
   const loginAs = (role: Exclude<UserRole, null>) => {
     setState((prev) => ({ ...prev, role }));
   };
 
   const logout = () => {
+    if (supabaseStatus.authenticated) {
+      void signOutSupabaseSession().catch(() => {});
+    }
+    setSupabaseStatus((prev) => ({
+      ...prev,
+      authenticated: false,
+      authEmail: null,
+      state: prev.schemaReady ? 'connected_ready' : prev.state,
+    }));
     setState((prev) => ({ ...prev, role: null }));
   };
 
   const resetDemoData = () => {
     const fresh = buildInitialDemoState();
     setState((prev) => ({ ...fresh, role: prev.role }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
   };
 
   const startOrUpdateLessonStep = (topicId: string, stepIndex: number) => {
     setState((prev) => {
-      const curUnlocked = computeUnlockedMap(prev.topicProgress);
-      if (!curUnlocked[topicId]) return prev;
+      const prevUnlocked = computeUnlockedMap(prev.topicProgress);
+      if (!prevUnlocked[topicId]) return prev;
       const cur = prev.topicProgress[topicId];
       if (!cur) return prev;
       const nextMastery: MasteryState =
@@ -413,10 +507,12 @@ export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
       };
     });
 
-    if (backendConnection.supabaseConnected) {
-      void postLessonStep(state.studentProfile.id, topicId, stepIndex).catch(
-        () => {}
-      );
+    if (supabaseStatus.authenticated) {
+      void syncLessonStepToSupabase(topicId, stepIndex).catch((err) => {
+        setCloudSyncError(
+          err instanceof Error ? err.message : 'Failed to sync lesson step.'
+        );
+      });
     }
   };
 
@@ -469,10 +565,12 @@ export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
       return syncAlexIntoCohort(evaluateAchievements(updated));
     });
 
-    if (backendConnection.supabaseConnected) {
-      void postLessonCompletion(state.studentProfile.id, topicId).catch(
-        () => {}
-      );
+    if (supabaseStatus.authenticated) {
+      void syncLessonCompletionToSupabase(topicId).catch((err) => {
+        setCloudSyncError(
+          err instanceof Error ? err.message : 'Failed to sync lesson completion.'
+        );
+      });
     }
 
     return { xpEarned: awarded };
@@ -481,7 +579,8 @@ export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
   const submitAssessment = (
     topicId: string,
     correctCount: number,
-    totalQuestions: number
+    totalQuestions: number,
+    answersByQuestionId?: Record<string, number>
   ) => {
     const topic = TOPIC_MAP[topicId];
     const prevProg = state.topicProgress[topicId];
@@ -611,12 +710,17 @@ export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
       return syncAlexIntoCohort(evaluateAchievements(updated));
     });
 
-    if (backendConnection.supabaseConnected) {
-      void postAssessmentAttempt(state.studentProfile.id, {
-        topic_id: topicId,
-        correct_count: correctCount,
-        total_questions: totalQuestions,
-      }).catch(() => {});
+    if (supabaseStatus.authenticated) {
+      void syncAssessmentToSupabase({
+        topicId,
+        correctCount,
+        totalQuestions,
+        answersByQuestionId,
+      }).catch((err) => {
+        setCloudSyncError(
+          err instanceof Error ? err.message : 'Failed to sync assessment result.'
+        );
+      });
     }
 
     return {
@@ -634,7 +738,6 @@ export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
       return { ok: false, xpEarned: 0, isRecommended: false };
     }
 
-    // Enforce curriculum comprehension prerequisite on decision scenarios
     if (
       !checkTopicChainComprehension(
         scenario.requiredTopicId,
@@ -683,11 +786,14 @@ export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
       return syncAlexIntoCohort(evaluateAchievements(updated));
     });
 
-    if (backendConnection.supabaseConnected) {
-      void postDecisionScenarioAttempt(state.studentProfile.id, {
-        scenario_id: scenarioId,
-        chosen_option_id: optionId,
-      }).catch(() => {});
+    if (supabaseStatus.authenticated) {
+      void syncDecisionScenarioToSupabase(scenarioId, optionId).catch((err) => {
+        setCloudSyncError(
+          err instanceof Error
+            ? err.message
+            : 'Failed to sync decision practice attempt.'
+        );
+      });
     }
 
     return { ok: true, xpEarned, isRecommended: chosen.isRecommended };
@@ -710,8 +816,16 @@ export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
       });
     });
 
-    if (backendConnection.supabaseConnected) {
-      void patchCohortLearningPath('cohort-fdc-2026', pathId).catch(() => {});
+    if (supabaseStatus.authenticated) {
+      void syncCohortPathAssignmentToSupabase(activeCohortId, pathId).catch(
+        (err) => {
+          setCloudSyncError(
+            err instanceof Error
+              ? err.message
+              : 'Failed to sync cohort learning path.'
+          );
+        }
+      );
     }
   };
 
@@ -719,7 +833,10 @@ export const FinacateProvider: React.FC<{ children: React.ReactNode }> = ({
     <FinacateContext.Provider
       value={{
         state,
-        backendConnection,
+        supabaseStatus,
+        cloudSyncError,
+        activeCohortId,
+        signInWithCampusCredentials,
         loginAs,
         logout,
         resetDemoData,

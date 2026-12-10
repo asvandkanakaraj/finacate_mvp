@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
+  Cloud,
   GraduationCap,
   Lock,
   RotateCcw,
@@ -10,30 +11,56 @@ import {
 } from 'lucide-react';
 import { useFinacate } from '../context/FinacateContext';
 import { DEMO_INSTITUTION } from '../data/curriculum';
-import { Badge, Button, Card, FinacateLogo, Modal } from '../components/ui/DesignSystem';
+import {
+  Badge,
+  Button,
+  Card,
+  FinacateLogo,
+  InlineAlert,
+  Modal,
+} from '../components/ui/DesignSystem';
 
 export const LoginPage: React.FC = () => {
-  const { loginAs, resetDemoData } = useFinacate();
+  const {
+    supabaseStatus,
+    signInWithCampusCredentials,
+    loginAs,
+    resetDemoData,
+  } = useFinacate();
+
   const [selectedTab, setSelectedTab] = useState<'student' | 'educator'>('student');
   const [email, setEmail] = useState('alex.mathew@demo.finacate.edu');
-  const [accessCode, setAccessCode] = useState('FDC-2026-DEMO');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [d2cModalOpen, setD2cModalOpen] = useState(false);
   const [resetDone, setResetDone] = useState(false);
 
   const handleTabSwitch = (tab: 'student' | 'educator') => {
     setSelectedTab(tab);
+    setAuthError(null);
     if (tab === 'student') {
       setEmail('alex.mathew@demo.finacate.edu');
-      setAccessCode('FDC-2026-DEMO');
     } else {
-      setEmail('faculty.coordinator@demo.finacate.edu');
-      setAccessCode('FDC-FACULTY-01');
+      setEmail('faculty@demo.finacate.edu');
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    loginAs(selectedTab);
+    setAuthError(null);
+    setSubmitting(true);
+    try {
+      const res = await signInWithCampusCredentials(email, password);
+      if (!res.ok) {
+        setAuthError(
+          res.errorMessage ??
+            'Unable to authenticate with Supabase Auth. Check your campus credentials or use the Demo Preview buttons below.'
+        );
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleReset = () => {
@@ -124,11 +151,20 @@ export const LoginPage: React.FC = () => {
                 </p>
               </div>
             </div>
-            <Badge tone="neutral">Demo Prototype · Static Data</Badge>
+            <Badge
+              tone={supabaseStatus.schemaReady ? 'success' : 'neutral'}
+              icon={<Cloud className="w-3 h-3" />}
+            >
+              {supabaseStatus.schemaReady
+                ? 'Supabase Cloud Ready'
+                : supabaseStatus.configured
+                ? 'Supabase Reached · Pending Migration'
+                : 'Local Demo Mode'}
+            </Badge>
           </div>
         </div>
 
-        {/* Right: Institutional Sign-In & Instant Demo Launch */}
+        {/* Right: Institutional Supabase Auth Sign-In & Instant Demo Launch */}
         <div className="lg:col-span-5">
           <Card padding="lg" className="shadow-sm">
             <div className="space-y-5">
@@ -137,11 +173,12 @@ export const LoginPage: React.FC = () => {
                   Institutional Portal Sign-In
                 </h2>
                 <p className="text-xs text-[#667085] mt-1">
-                  Access is provisioned exclusively through partner colleges and universities.
+                  Sign in with your Supabase Auth campus credentials. Roles and
+                  cohort permissions are verified by database RLS—never browser state.
                 </p>
               </div>
 
-              {/* Role Switcher */}
+              {/* Email Preset Helper (Role verified server-side on sign-in) */}
               <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#F2F5F4] rounded-xl border border-[#D9E2E1]">
                 <button
                   type="button"
@@ -169,13 +206,26 @@ export const LoginPage: React.FC = () => {
                 </button>
               </div>
 
-              {/* Simulated Credentials Form */}
+              {authError && (
+                <InlineAlert
+                  tone="error"
+                  title="Campus Authentication Failed"
+                  description={authError}
+                  onDismiss={() => setAuthError(null)}
+                />
+              )}
+
+              {/* Real Supabase Auth Sign-In Form */}
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-[#364152] mb-1">
+                  <label
+                    htmlFor="campus-email-input"
+                    className="block text-xs font-semibold text-[#364152] mb-1"
+                  >
                     Institution Email
                   </label>
                   <input
+                    id="campus-email-input"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -184,14 +234,19 @@ export const LoginPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#364152] mb-1">
-                    Campus Cohort Access Token
+                  <label
+                    htmlFor="campus-password-input"
+                    className="block text-xs font-semibold text-[#364152] mb-1"
+                  >
+                    Campus Account Password
                   </label>
                   <input
-                    type="text"
-                    value={accessCode}
-                    onChange={(e) => setAccessCode(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#D9E2E1] bg-[#F7FAF9] text-[#111827] font-mono focus:outline-none focus:border-[#078A84] focus:bg-white"
+                    id="campus-password-input"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your campus password"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#D9E2E1] bg-[#F7FAF9] text-[#111827] focus:outline-none focus:border-[#078A84] focus:bg-white"
                     required
                   />
                 </div>
@@ -201,18 +256,19 @@ export const LoginPage: React.FC = () => {
                   variant="primary"
                   size="lg"
                   className="w-full"
+                  disabled={submitting}
                   rightIcon={<ArrowRight className="w-4 h-4" />}
                 >
-                  {selectedTab === 'student'
-                    ? 'Enter as Student (Alex Mathew)'
-                    : 'Enter Educator Dashboard'}
+                  {submitting
+                    ? 'Verifying Campus Session...'
+                    : 'Sign In with Campus Account'}
                 </Button>
               </form>
 
-              {/* Quick One-Click Presenter Shortcuts */}
+              {/* Quick One-Click Presenter Shortcuts (Local Demo Preview) */}
               <div className="pt-3 border-t border-[#E6ECEB] space-y-2.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#667085]">
-                  Instant Founder Presentation Entry
+                  Instant Founder Presentation Entry (Local Demo Preview)
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <Button
@@ -222,7 +278,7 @@ export const LoginPage: React.FC = () => {
                     onClick={() => loginAs('student')}
                     leftIcon={<CheckCircle2 className="w-3.5 h-3.5 text-[#078A84]" />}
                   >
-                    Student Demo
+                    Student Demo · Enter as Student
                   </Button>
                   <Button
                     type="button"
@@ -262,7 +318,7 @@ export const LoginPage: React.FC = () => {
       <footer className="w-full max-w-6xl mx-auto px-4 sm:px-8 py-5 border-t border-[#E6ECEB] flex flex-wrap items-center justify-between gap-3 text-xs text-[#667085]">
         <span className="flex items-center gap-1.5">
           <ShieldCheck className="w-4 h-4 text-[#078A84]" />
-          Finacate MVP Prototype · Financial literacy &amp; guided decision education — not investment advice.
+          Finacate MVP · Financial literacy &amp; guided decision education — not investment advice.
         </span>
         <span>All scenarios, calculators &amp; profiles are illustrative.</span>
       </footer>

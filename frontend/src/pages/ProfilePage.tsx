@@ -24,7 +24,8 @@ import {
 export const ProfilePage: React.FC = () => {
   const {
     state,
-    backendConnection,
+    supabaseStatus,
+    cloudSyncError,
     studentLevelInfo,
     loginAs,
     logout,
@@ -248,22 +249,28 @@ export const ProfilePage: React.FC = () => {
             </h3>
             <Badge
               tone={
-                backendConnection.supabaseConnected
+                supabaseStatus.authenticated
                   ? 'success'
-                  : backendConnection.apiReachable
+                  : supabaseStatus.schemaReady
                   ? 'teal'
+                  : supabaseStatus.configured
+                  ? 'warning'
                   : 'neutral'
               }
             >
-              {backendConnection.supabaseConnected
-                ? 'FastAPI + Supabase Connected'
-                : backendConnection.apiReachable
-                ? 'FastAPI Connected · Local Demo Data'
+              {supabaseStatus.authenticated
+                ? 'Supabase Cloud · Authenticated'
+                : supabaseStatus.schemaReady
+                ? 'Supabase Ready · Local Demo Preview'
+                : supabaseStatus.configured
+                ? 'Supabase Reached · Pending SQL Migration'
                 : 'Local Demo Mode'}
             </Badge>
           </div>
           <p className="text-xs text-[#667085]">
-            {backendConnection.detail}
+            {cloudSyncError
+              ? `Cloud sync warning: ${cloudSyncError}`
+              : supabaseStatus.detail}
           </p>
         </div>
 

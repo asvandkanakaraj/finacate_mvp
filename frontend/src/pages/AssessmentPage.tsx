@@ -74,7 +74,15 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
       setAnswerSubmitted(false);
     } else {
       const correctCount = answersRecord.filter((a) => a.correct).length;
-      const outcome = submitAssessment(topic.id, correctCount, questions.length);
+      const answersMap = Object.fromEntries(
+        answersRecord.map((a) => [a.questionId, a.chosen])
+      );
+      const outcome = submitAssessment(
+        topic.id,
+        correctCount,
+        questions.length,
+        answersMap
+      );
       setFinalResult({
         scorePercent: outcome.scorePercent,
         correctCount,
